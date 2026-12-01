@@ -12,6 +12,7 @@
 <p align="center">
   <a href="../../releases/latest"><img alt="İndir" src="https://img.shields.io/github/v/release/mcozcan/Gamepower-HeatSync-ArrowFix?label=%C4%B0ndir&style=for-the-badge&color=2563eb"></a>
   <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?style=for-the-badge&logo=windows">
+  <a href="../../releases"><img alt="İndirme" src="https://img.shields.io/github/downloads/mcozcan/Gamepower-HeatSync-ArrowFix/total?label=%C4%B0ndirme&style=for-the-badge&color=f59e0b"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/Lisans-MIT-16a34a?style=for-the-badge"></a>
 </p>
 
