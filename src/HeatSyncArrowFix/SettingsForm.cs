@@ -56,7 +56,14 @@ namespace HeatSyncArrowFix
         public static readonly StringFormat Left = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
         public static readonly StringFormat Right = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center, FormatFlags = StringFormatFlags.NoWrap };
 
-        public static Font F(float size, bool semibold = false) { return new Font(semibold ? "Segoe UI Semibold" : "Segoe UI", size); }
+        /// screen scale (1.0 = 96 dpi). All drawing code works in 96-dpi "design pixels" and is scaled by this factor.
+        public static readonly float S = Scale();
+        static float Scale() { try { using (var g = Graphics.FromHwnd(IntPtr.Zero)) return Math.Max(1f, g.DpiX / 96f); } catch { return 1f; } }
+
+        /// font in design pixels (size given in points at 96 dpi); drawn through the Graphics scale transform
+        public static Font F(float size, bool semibold = false) { return new Font(semibold ? "Segoe UI Semibold" : "Segoe UI", size * 96f / 72f, GraphicsUnit.Pixel); }
+        /// font for real (unscaled-by-transform) controls such as menus
+        public static Font FS(float size, bool semibold = false) { return new Font(semibold ? "Segoe UI Semibold" : "Segoe UI", size * 96f / 72f * S, GraphicsUnit.Pixel); }
     }
 
     /// base for owner-drawn controls that sit on the gradient background
@@ -70,18 +77,23 @@ namespace HeatSyncArrowFix
             BackColor = Color.Transparent;
         }
         protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Invalidate(); }
+        /// size in design pixels
+        protected int W { get { return (int)Math.Round(Width / Ui.S); } }
+        protected int H { get { return (int)Math.Round(Height / Ui.S); } }
+        protected sealed override void OnPaint(PaintEventArgs e) { var g = e.Graphics; g.ScaleTransform(Ui.S, Ui.S); Ui.Smooth(g); Draw(g); }
+        protected abstract void Draw(Graphics g);
     }
 
-    sealed class Layer : Surface { }
+    sealed class Layer : Surface { protected override void Draw(Graphics g) { } }
 
     sealed class GlassCard : Surface
     {
-        protected override void OnPaint(PaintEventArgs e) { Ui.Smooth(e.Graphics); Ui.Glass(e.Graphics, new Rectangle(0, 0, Width, Height), 16); }
+        protected override void Draw(Graphics g) { Ui.Smooth(g); Ui.Glass(g, new Rectangle(0, 0, W, H), 16); }
     }
 
     sealed class Line : Surface
     {
-        protected override void OnPaint(PaintEventArgs e) { using (var p = new Pen(Ui.White(20))) e.Graphics.DrawLine(p, 0, 0, Width, 0); }
+        protected override void Draw(Graphics g) { using (var p = new Pen(Ui.White(20))) g.DrawLine(p, 0, 0, W, 0); }
     }
 
     sealed class Caption : Surface
@@ -93,11 +105,11 @@ namespace HeatSyncArrowFix
             Text = text; TextFont = font; Tint = tint; Width = width; Height = 20;
         }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            Ui.Smooth(e.Graphics);
+            Ui.Smooth(g);
             using (var b = new SolidBrush(Enabled ? Tint : Ui.Faint))
-                e.Graphics.DrawString(Text, TextFont, b, new RectangleF(0, 0, Width, Height), Ui.Left);
+                g.DrawString(Text, TextFont, b, new RectangleF(0, 0, W, H), Ui.Left);
         }
     }
 
@@ -112,11 +124,11 @@ namespace HeatSyncArrowFix
         protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
-            var r = new Rectangle(0, 0, Width, Height);
-            var rf = new RectangleF(.5f, .5f, Width - 1, Height - 1);
+            Ui.Smooth(g);
+            var r = new Rectangle(0, 0, W, H);
+            var rf = new RectangleF(.5f, .5f, W - 1, H - 1);
             using (var path = Ui.Round(rf, 10))
             {
                 if (Primary && Enabled)
@@ -131,7 +143,7 @@ namespace HeatSyncArrowFix
                 }
             }
             Color tc = !Enabled ? Ui.Faint : Primary ? Color.FromArgb(10, 12, 18) : Ui.Text;
-            using (var f = Ui.F(9.5f, true)) using (var b = new SolidBrush(tc)) g.DrawString(Text, f, b, new RectangleF(0, 0, Width, Height), Ui.Center);
+            using (var f = Ui.F(9.5f, true)) using (var b = new SolidBrush(tc)) g.DrawString(Text, f, b, new RectangleF(0, 0, W, H), Ui.Center);
         }
         static Color Shift(Color c, int k) { return Color.FromArgb(Math.Max(0, Math.Min(255, c.R + k)), Math.Max(0, Math.Min(255, c.G + k)), Math.Max(0, Math.Min(255, c.B + k))); }
     }
@@ -147,13 +159,13 @@ namespace HeatSyncArrowFix
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnClick(EventArgs e) { base.OnClick(e); Checked = !Checked; }
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
-            using (var f = Ui.F(10.5f)) using (var b = new SolidBrush(Ui.Text)) g.DrawString(Text, f, b, new RectangleF(0, 6, Width - 64, 22), Ui.Left);
+            Ui.Smooth(g);
+            using (var f = Ui.F(10.5f)) using (var b = new SolidBrush(Ui.Text)) g.DrawString(Text, f, b, new RectangleF(0, 6, W - 64, 22), Ui.Left);
             if (!string.IsNullOrEmpty(Sub))
-                using (var f = Ui.F(8.75f)) using (var b = new SolidBrush(Ui.Dim)) g.DrawString(Sub, f, b, new RectangleF(0, 28, Width - 64, 20), Ui.Left);
-            var sw = new Rectangle(Width - 46, (Height - 24) / 2, 44, 24);
+                using (var f = Ui.F(8.75f)) using (var b = new SolidBrush(Ui.Dim)) g.DrawString(Sub, f, b, new RectangleF(0, 28, W - 64, 20), Ui.Left);
+            var sw = new Rectangle(W - 46, (H - 24) / 2, 44, 24);
             using (var p = Ui.Round(sw, 12))
             {
                 if (on) using (var br = Ui.Grad(sw, Ui.Blue, Ui.Cyan)) g.FillPath(br, p);
@@ -199,7 +211,7 @@ namespace HeatSyncArrowFix
             }
         }
 
-        int Zone(int x) { return x < 32 ? -1 : x > Width - 32 ? 1 : 0; }
+        int Zone(int x) { x = (int)(x / Ui.S); return x < 32 ? -1 : x > W - 32 ? 1 : 0; }
         void Step(int dir) { if (dir != 0 && Enabled) Value = val + dir * Increment; }
         protected override void OnMouseMove(MouseEventArgs e) { int z = Zone(e.X); if (z != hoverZone) { hoverZone = z; Invalidate(); } base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { hoverZone = 1000; repeat.Stop(); Invalidate(); base.OnMouseLeave(e); }
@@ -208,10 +220,10 @@ namespace HeatSyncArrowFix
         protected override void OnMouseWheel(MouseEventArgs e) { Step(e.Delta > 0 ? 1 : -1); base.OnMouseWheel(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
-            var rf = new RectangleF(.5f, .5f, Width - 1, Height - 1);
+            Ui.Smooth(g);
+            var rf = new RectangleF(.5f, .5f, W - 1, H - 1);
             using (var p = Ui.Round(rf, 9))
             {
                 using (var b = new SolidBrush(Ui.White(Enabled ? 14 : 7))) g.FillPath(b, p);
@@ -219,17 +231,17 @@ namespace HeatSyncArrowFix
             }
             if (Enabled && hoverZone != 0 && hoverZone != 1000)
             {
-                var z = hoverZone < 0 ? new RectangleF(2, 2, 29, Height - 4) : new RectangleF(Width - 31, 2, 29, Height - 4);
+                var z = hoverZone < 0 ? new RectangleF(2, 2, 29, H - 4) : new RectangleF(W - 31, 2, 29, H - 4);
                 using (var p = Ui.Round(z, 7)) using (var b = new SolidBrush(Ui.White(26))) g.FillPath(b, p);
             }
             Color sign = Enabled ? Ui.Text : Ui.Faint;
             using (var f = Ui.F(12f, true)) using (var b = new SolidBrush(sign))
             {
-                g.DrawString("−", f, b, new RectangleF(0, 0, 32, Height), Ui.Center);
-                g.DrawString("+", f, b, new RectangleF(Width - 32, 0, 32, Height), Ui.Center);
+                g.DrawString("−", f, b, new RectangleF(0, 0, 32, H), Ui.Center);
+                g.DrawString("+", f, b, new RectangleF(W - 32, 0, 32, H), Ui.Center);
             }
             using (var f = Ui.F(9.75f, true)) using (var b = new SolidBrush(Enabled ? Color.White : Ui.Faint))
-                g.DrawString(val.ToString("F" + DecimalPlaces) + Unit, f, b, new RectangleF(30, 0, Width - 60, Height), Ui.Center);
+                g.DrawString(val.ToString("F" + DecimalPlaces) + Unit, f, b, new RectangleF(30, 0, W - 60, H), Ui.Center);
         }
     }
 
@@ -245,28 +257,28 @@ namespace HeatSyncArrowFix
         protected override void OnMouseMove(MouseEventArgs e) { int h = At(e.X); if (h != hover) { hover = h; Invalidate(); } base.OnMouseMove(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = -1; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { SelectedIndex = At(e.X); base.OnMouseDown(e); }
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
-            float w = (float)Width / items.Length;
+            Ui.Smooth(g);
+            float w = (float)W / items.Length;
             if (pill)
             {
-                var all = new RectangleF(.5f, .5f, Width - 1, Height - 1);
+                var all = new RectangleF(.5f, .5f, W - 1, H - 1);
                 using (var p = Ui.Round(all, 12)) { using (var b = new SolidBrush(Ui.White(10))) g.FillPath(b, p); using (var pen = new Pen(Ui.White(22))) g.DrawPath(pen, p); }
-                var s = new RectangleF(sel * w + 3, 3, w - 6, Height - 6);
+                var s = new RectangleF(sel * w + 3, 3, w - 6, H - 6);
                 using (var p = Ui.Round(s, 9)) using (var b = Ui.Grad(Rectangle.Round(s), Ui.Blue, Ui.Cyan)) g.FillPath(b, p);
             }
             else
             {
-                using (var pen = new Pen(Ui.White(20))) g.DrawLine(pen, 0, Height - 1, Width, Height - 1);
-                var u = new RectangleF(sel * w + 14, Height - 3, w - 28, 3);
+                using (var pen = new Pen(Ui.White(20))) g.DrawLine(pen, 0, H - 1, W, H - 1);
+                var u = new RectangleF(sel * w + 14, H - 3, w - 28, 3);
                 using (var p = Ui.Round(u, 1.5f)) using (var b = Ui.Grad(Rectangle.Round(u), Ui.Blue, Ui.Cyan)) g.FillPath(b, p);
             }
             for (int i = 0; i < items.Length; i++)
             {
                 Color c = i == sel ? (pill ? Color.FromArgb(10, 12, 18) : Color.White) : (i == hover ? Ui.Text : Ui.Dim);
                 using (var f = Ui.F(pill ? 9.75f : 10f, true)) using (var b = new SolidBrush(c))
-                    g.DrawString(items[i], f, b, new RectangleF(i * w, 0, w, pill ? Height : Height - 2), Ui.Center);
+                    g.DrawString(items[i], f, b, new RectangleF(i * w, 0, w, pill ? H : H - 2), Ui.Center);
             }
         }
     }
@@ -284,13 +296,13 @@ namespace HeatSyncArrowFix
         }
         protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
+            Ui.Smooth(g);
             int x = 0;
             if (mark)
             {
-                var c = new Rectangle(0, (Height - 20) / 2, 20, 20);
+                var c = new Rectangle(0, (H - 20) / 2, 20, 20);
                 using (var b = new SolidBrush(hover ? Color.White : Color.FromArgb(215, 255, 255, 255))) g.FillEllipse(b, c);
                 using (var pen = new Pen(Ui.BgTop, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 {
@@ -300,15 +312,15 @@ namespace HeatSyncArrowFix
                 using (var b = new SolidBrush(Ui.BgTop)) { g.FillEllipse(b, c.X + 5.2f, c.Y + 3.2f, 3.6f, 3.6f); g.FillEllipse(b, c.X + 5.2f, c.Y + 13.2f, 3.6f, 3.6f); g.FillEllipse(b, c.X + 11.2f, c.Y + 5.2f, 3.6f, 3.6f); }
                 x = 26;
             }
-            var rc = new RectangleF(x, 0, Width - x, Height);
+            var rc = new RectangleF(x, 0, W - x, H);
             using (var f = Ui.F(size, true))
             {
                 if (gradient)
-                    using (var b = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, Width), Height), hover ? Ui.Cyan : Ui.Blue, hover ? Color.White : Ui.Cyan, LinearGradientMode.Horizontal)) g.DrawString(Text, f, b, rc, Ui.Left);
+                    using (var b = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, W), H), hover ? Ui.Cyan : Ui.Blue, hover ? Color.White : Ui.Cyan, LinearGradientMode.Horizontal)) g.DrawString(Text, f, b, rc, Ui.Left);
                 else using (var b = new SolidBrush(hover ? Color.White : Ui.Text)) g.DrawString(Text, f, b, rc, Ui.Left);
             }
             if (hover)
-                using (var pen = new Pen(gradient ? Ui.Cyan : Color.White, 1.4f)) g.DrawLine(pen, x, Height - 2, Width - 3, Height - 2);
+                using (var pen = new Pen(gradient ? Ui.Cyan : Color.White, 1.4f)) g.DrawLine(pen, x, H - 2, W - 3, H - 2);
         }
     }
 
@@ -331,7 +343,7 @@ namespace HeatSyncArrowFix
         {
             base.OnClick(e);
             if (!Enabled || Items.Count == 0) return;
-            var menu = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new DarkColors()), BackColor = Color.FromArgb(24, 27, 38), ForeColor = Color.White, ShowImageMargin = false, Font = Font, MinimumSize = new Size(Width, 0) };
+            var menu = new ContextMenuStrip { Renderer = new ToolStripProfessionalRenderer(new DarkColors()), BackColor = Color.FromArgb(24, 27, 38), ForeColor = Color.White, ShowImageMargin = false, Font = Ui.FS(10f), MinimumSize = new Size(Width, 0) };
             foreach (var it in Items)
             {
                 var item = new ToolStripMenuItem(it) { Checked = it == sel, ForeColor = Color.White, BackColor = Color.FromArgb(24, 27, 38), Padding = new Padding(4, 5, 4, 5) };
@@ -343,19 +355,19 @@ namespace HeatSyncArrowFix
             menu.Closed += (s, a) => { open = false; Invalidate(); menu.Dispose(); };
             menu.Show(this, new Point(0, Height + 2));
         }
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
-            var rf = new RectangleF(.5f, .5f, Width - 1, Height - 1);
+            Ui.Smooth(g);
+            var rf = new RectangleF(.5f, .5f, W - 1, H - 1);
             using (var p = Ui.Round(rf, 10))
             {
                 using (var b = new SolidBrush(Ui.White(!Enabled ? 7 : hover || open ? 20 : 13))) g.FillPath(b, p);
                 using (var pen = new Pen(open ? Color.FromArgb(150, Ui.Blue) : Ui.White(Enabled ? 28 : 14))) g.DrawPath(pen, p);
             }
             using (var f = Ui.F(10f)) using (var b = new SolidBrush(Enabled ? Color.White : Ui.Faint))
-                g.DrawString(sel ?? "–", f, b, new RectangleF(12, 0, Width - 40, Height), new StringFormat(Ui.Left) { Trimming = StringTrimming.EllipsisCharacter });
+                g.DrawString(sel ?? "–", f, b, new RectangleF(12, 0, W - 40, H), new StringFormat(Ui.Left) { Trimming = StringTrimming.EllipsisCharacter });
             using (var pen = new Pen(Enabled ? Ui.Dim : Ui.Faint, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                g.DrawLines(pen, new[] { new PointF(Width - 24, Height / 2f - 2), new PointF(Width - 19, Height / 2f + 3), new PointF(Width - 14, Height / 2f - 2) });
+                g.DrawLines(pen, new[] { new PointF(W - 24, H / 2f - 2), new PointF(W - 19, H / 2f + 3), new PointF(W - 14, H / 2f - 2) });
         }
         sealed class DarkColors : ProfessionalColorTable
         {
@@ -382,20 +394,20 @@ namespace HeatSyncArrowFix
 
         static string V(float v, string unit) { return float.IsNaN(v) ? "–" : ((int)Math.Round(v)) + unit; }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected override void Draw(Graphics g)
         {
-            var g = e.Graphics; Ui.Smooth(g);
-            Ui.Glass(g, new Rectangle(0, 0, Width, Height), 16);
+            Ui.Smooth(g);
+            Ui.Glass(g, new Rectangle(0, 0, W, H), 16);
             var dot = new Rectangle(16, 17, 9, 9);
             using (var b = Ui.Grad(dot, c1, c2)) g.FillEllipse(b, dot);
             using (var f = Ui.F(9f, true)) using (var b = new SolidBrush(Ui.Dim)) g.DrawString(name, f, b, new RectangleF(30, 11, 80, 20), Ui.Left);
             if (Waiting)
             {
-                using (var f = Ui.F(9.5f)) using (var b = new SolidBrush(Ui.Dim)) g.DrawString("LCD bağlantısı bekleniyor…", f, b, new RectangleF(16, 40, Width - 32, 30), Ui.Left);
+                using (var f = Ui.F(9.5f)) using (var b = new SolidBrush(Ui.Dim)) g.DrawString("LCD bağlantısı bekleniyor…", f, b, new RectangleF(16, 40, W - 32, 30), Ui.Left);
                 DrawBar(g, -1);
                 return;
             }
-            float half = (Width - 32) / 2f;
+            float half = (W - 32) / 2f;
             Value(g, 16, V(Temp, "°"), "SICAKLIK", !UseLoad);
             Value(g, 16 + half, V(Load, "%"), "KULLANIM", UseLoad);
             DrawBar(g, Level);
@@ -403,7 +415,7 @@ namespace HeatSyncArrowFix
 
         void Value(Graphics g, float x, string text, string cap, bool active)
         {
-            using (var f = new Font("Segoe UI Semibold", 22f)) using (var b = new SolidBrush(active ? Color.White : Ui.Dim))
+            using (var f = Ui.F(22f, true)) using (var b = new SolidBrush(active ? Color.White : Ui.Dim))
                 g.DrawString(text, f, b, new RectangleF(x, 30, 110, 38), Ui.Left);
             using (var f = Ui.F(7.5f, true)) using (var b = new SolidBrush(active ? Ui.Dim : Ui.Faint))
                 g.DrawString(cap, f, b, new RectangleF(x + 1, 64, 110, 14), Ui.Left);
@@ -412,11 +424,11 @@ namespace HeatSyncArrowFix
         void DrawBar(Graphics g, int level)
         {
             const int n = 7, gap = 5;
-            float w = (Width - 32 - (n - 1) * gap - 34) / n;
+            float w = (W - 32 - (n - 1) * gap - 34) / n;
             bool hot = level >= 6;
             for (int i = 0; i < n; i++)
             {
-                var r = new RectangleF(16 + i * (w + gap), Height - 28, w, 10);
+                var r = new RectangleF(16 + i * (w + gap), H - 28, w, 10);
                 bool on = i < level;
                 using (var p = Ui.Round(r, 5))
                 {
@@ -428,7 +440,7 @@ namespace HeatSyncArrowFix
                 }
             }
             using (var f = Ui.F(8.5f, true)) using (var b = new SolidBrush(Ui.Dim))
-                g.DrawString(level < 0 ? "–" : level + "/7", f, b, new RectangleF(Width - 16 - 34, Height - 33, 34, 20), Ui.Right);
+                g.DrawString(level < 0 ? "–" : level + "/7", f, b, new RectangleF(W - 16 - 34, H - 33, 34, 20), Ui.Right);
         }
     }
 
@@ -448,6 +460,7 @@ namespace HeatSyncArrowFix
             public Action<bool> SetAutoUpdate;
             public Action<Updater.Release> InstallUpdate;   // downloads, installs, restarts
             public Action OpenLogs;
+            public Func<Updater.Release> GetPendingUpdate;   // newer release found by the background check (or null)
         }
 
         const string MadeByUrl = "https://mcozcan.com";
@@ -459,7 +472,8 @@ namespace HeatSyncArrowFix
         readonly Stepper nMinC, nMaxC, nHyst, nSmooth, nLoadHyst, nMinLevel;
         readonly Toggle tgAuto, tgUpdate;
         readonly Dropdown cbGpu;
-        readonly PillButton btnGpu, btnCheck;
+        readonly PillButton btnGpu, btnCheck, btnUpdate;
+        Updater.Release pending;
         readonly Caption lblGpuNote, lblUpdate, lblScale;
         readonly LiveCard cardCpu, cardGpu;
         readonly Layer[] pages;
@@ -478,8 +492,8 @@ namespace HeatSyncArrowFix
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            Font = Ui.F(9.75f);
+            AutoScaleMode = AutoScaleMode.None;
+            Font = Ui.FS(9.75f);
             BackColor = Ui.BgTop;
             ForeColor = Color.White;
             DoubleBuffered = true;
@@ -499,7 +513,7 @@ namespace HeatSyncArrowFix
 
             // page 1: arrows
             var p0 = pages[0];
-            p0.Controls.Add(Head("Oklar neye göre hareket etsin?", 20, 22));
+            p0.Controls.Add(Head("Oklar neye göre hareket etsin?", 20, 22, 330));
             var btnDefaults = new PillButton("Varsayılanlara dön", false) { Location = new Point(364, 16), Size = new Size(136, 30) };
             segSource = new SegBar(new[] { "Sıcaklığa göre  (°C)", "Kullanım yüzdesine göre  (%)" }, true) { Location = new Point(20, 56), Size = new Size(480, 38) };
             nMinC = new Stepper(-20, 100, 0, " °C"); nMaxC = new Stepper(10, 130, 0, " °C");
@@ -527,7 +541,7 @@ namespace HeatSyncArrowFix
             // page 3: general
             var p2 = pages[2];
             tgAuto = new Toggle("Windows açılışında otomatik başlat", "Oturum açıldıktan 15 sn sonra, yönetici izniyle başlar") { Location = new Point(20, 16), Size = new Size(480, 52) };
-            tgUpdate = new Toggle("Yeni sürümü otomatik indir ve kur", "Açılıştan 1 dk sonra, sonra 6 saatte bir GitHub'a bakar; SHA-256 doğrular") { Location = new Point(20, 72), Size = new Size(480, 52) };
+            tgUpdate = new Toggle("Yeni sürümü kendiliğinden kur", "Kapalıysa yalnızca üstte \"Güncelle\" butonu çıkar; SHA-256 doğrulanır") { Location = new Point(20, 72), Size = new Size(480, 52) };
             p2.Controls.AddRange(new Control[] { tgAuto, tgUpdate, new Line { Location = new Point(20, 138), Size = new Size(480, 1) } });
             p2.Controls.Add(Head("Güncelleme", 20, 152));
             lblUpdate = new Caption("Kurulu sürüm: " + Updater.Current.ToString(3), Ui.F(9.5f), Ui.Dim, 300) { Location = new Point(20, 186), Height = 36 };
@@ -545,7 +559,25 @@ namespace HeatSyncArrowFix
             var close = new PillButton("Kapat", true) { Location = new Point(430, 616), Size = new Size(110, 34) };
             close.Click += (s, e) => Close();
 
-            Controls.AddRange(new Control[] { cardCpu, cardGpu, tabs, card, site, madeBy, git, close });
+            // header "Güncelle" button, shown only while a newer release is known
+            btnUpdate = new PillButton("Güncelle", true) { Location = new Point(316, 26), Size = new Size(160, 28), Visible = false };
+            btnUpdate.Click += (s, e) =>
+            {
+                if (pending == null) return;
+                if (!Updater.CanInstall(pending)) { Open(pending.PageUrl ?? Updater.ReleasesPage); return; }
+                btnUpdate.Enabled = false; btnUpdate.Text = "Kuruluyor…";
+                br.InstallUpdate(pending);
+            };
+
+            Controls.AddRange(new Control[] { cardCpu, cardGpu, tabs, card, site, madeBy, git, close, btnUpdate });
+
+            // everything above is laid out in 96-dpi design pixels: scale the controls to the screen
+            if (Ui.S > 1.001f)
+            {
+                var sc = new SizeF(Ui.S, Ui.S);
+                foreach (Control c in Controls) c.Scale(sc);
+                ClientSize = new Size((int)Math.Round(560 * Ui.S), (int)Math.Round(668 * Ui.S));
+            }
 
             tabs.SelectedChanged += (s, e) => ShowPage(tabs.SelectedIndex);
             ShowPage(0);
@@ -616,7 +648,8 @@ namespace HeatSyncArrowFix
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            var g = e.Graphics; Ui.Smooth(g);
+            var g = e.Graphics; Ui.Smooth(g); g.ScaleTransform(Ui.S, Ui.S);
+            float cw = ClientSize.Width / Ui.S;
             // logo tile
             var tile = new Rectangle(20, 18, 44, 44);
             using (var p = Ui.Round(tile, 12)) using (var b = new LinearGradientBrush(tile, Ui.Blue, Ui.Purple, 45f)) g.FillPath(b, p);
@@ -629,15 +662,15 @@ namespace HeatSyncArrowFix
             using (var f = Ui.F(8.75f, true))
             {
                 var sz = g.MeasureString(v, f);
-                var pr = new RectangleF(ClientSize.Width - 20 - (sz.Width + 14), 28, sz.Width + 14, 24);
+                var pr = new RectangleF(cw - 20 - (sz.Width + 14), 28, sz.Width + 14, 24);
                 using (var p = Ui.Round(pr, 12)) { using (var b = new SolidBrush(Color.FromArgb(28, Ui.Blue))) g.FillPath(b, p); using (var pen = new Pen(Color.FromArgb(90, Ui.Blue))) g.DrawPath(pen, p); }
                 using (var b = new SolidBrush(Ui.Blue)) g.DrawString(v, f, b, pr, Ui.Center);
             }
-            using (var pen = new Pen(Ui.White(18))) g.DrawLine(pen, 0, 606, ClientSize.Width, 606);
+            using (var pen = new Pen(Ui.White(18))) g.DrawLine(pen, 0, 606, cw, 606);
         }
 
         // ---------------------------------------------------------------- layout helpers
-        static Caption Head(string text, int x, int y) { return new Caption(text, Ui.F(10.5f, true), Ui.Text, 400) { Location = new Point(x, y) }; }
+        static Caption Head(string text, int x, int y, int w = 400) { return new Caption(text, Ui.F(10.5f, true), Ui.Text, w) { Location = new Point(x, y) }; }
 
         static void Row(Control parent, int y, string label, Stepper s, List<Control> group)
         {
@@ -710,8 +743,9 @@ namespace HeatSyncArrowFix
                     btnCheck.Enabled = true;
                     var r = t.Result.Item1; var err = t.Result.Item2;
                     if (err != null) { SetStatus("Denetlenemedi: " + err.Message, Ui.Danger); return; }
-                    if (r == null) { SetStatus("En güncel sürüm kurulu (" + Updater.Current.ToString(3) + ").", Ui.Ok); return; }
+                    if (r == null) { pending = null; btnUpdate.Visible = false; SetStatus("En güncel sürüm kurulu (" + Updater.Current.ToString(3) + ").", Ui.Ok); return; }
                     SetStatus("Yeni sürüm var: " + r.Version.ToString(3), Ui.Cyan);
+                    ShowPending(r);
                     if (!Updater.CanInstall(r))
                     {
                         if (MessageBox.Show(this, "Yeni sürüm " + r.Version.ToString(3) + " yayınlandı ama otomatik kurulum dosyası yok.\n\nİndirme sayfası açılsın mı?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
@@ -726,8 +760,16 @@ namespace HeatSyncArrowFix
                 }, TaskScheduler.FromCurrentSynchronizationContext());
         }
 
+        void ShowPending(Updater.Release r)
+        {
+            pending = r;
+            btnUpdate.Text = Updater.CanInstall(r) ? "Güncelle  ·  v" + r.Version.ToString(3) : "Yeni sürüm  ·  v" + r.Version.ToString(3);
+            btnUpdate.Enabled = true; btnUpdate.Visible = true;
+        }
+
         public void ShowUpdateError(string message)
         {
+            if (pending != null) ShowPending(pending);
             btnCheck.Enabled = true; SetStatus("Güncelleme kurulamadı: " + message, Ui.Danger);
         }
 
@@ -769,6 +811,7 @@ namespace HeatSyncArrowFix
         void RefreshValues()
         {
             if (cbGpu.Items.Count == 0) LoadGpus();
+            try { var p = br.GetPendingUpdate == null ? null : br.GetPendingUpdate(); if (p != null && (pending == null || pending.Version != p.Version)) ShowPending(p); } catch { }
             bool waiting = HeatSyncFix.Lcd.LastUpdate == DateTime.MinValue;
             bool load = HeatSyncFix.Lcd.UseLoad;
             var T = HeatSyncFix.Lcd.LastTemp; var U = HeatSyncFix.Lcd.LastLoad; var K = HeatSyncFix.Lcd.LastLevel;

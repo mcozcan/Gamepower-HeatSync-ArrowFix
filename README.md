@@ -90,7 +90,7 @@ Seçimler anında uygulanır ve `HeatSync-ArrowFix.ini`'ye kaydedilir. Sol ok he
 
 ## Otomatik güncelleme
 
-**1.2.0**'dan itibaren program bu deponun [Releases](../../releases/latest) sayfasını kendisi denetler: açılıştan 1 dakika sonra, sonra 6 saatte bir. Yeni sürüm varsa ZIP'i indirir, yanındaki `.sha256` dosyasıyla doğrular (tutmazsa hiçbir şey değiştirilmez), dosyaları değiştirir ve birkaç saniyede kendini yeniden başlatır. `HeatSync-ArrowFix.ini`, `config\` ve düzeltilmiş kopya korunur.
+**1.2.0**'dan itibaren program bu deponun [Releases](../../releases/latest) sayfasını kendisi denetler: her açılışta ve sonra 6 saatte bir. Yeni sürüm varsa ZIP'i indirir, yanındaki `.sha256` dosyasıyla doğrular (tutmazsa hiçbir şey değiştirilmez), dosyaları değiştirir ve birkaç saniyede kendini yeniden başlatır. `HeatSync-ArrowFix.ini`, `config\` ve düzeltilmiş kopya korunur.
 
 - Kapatmak için: **Ayarlar → Genel ve güncelleme →** *Yeni sürüm çıkınca otomatik indir ve kur* işaretini kaldırın (ya da `.ini`'de `AutoUpdate=0`).
 - Elle denetlemek için: tepsi simgesine sağ tıklayıp **Güncellemeleri denetle**, ya da ayar penceresindeki düğme.

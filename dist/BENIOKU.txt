@@ -47,7 +47,7 @@ AYAR
   HeatSync-ArrowFix.ini : ArrowMinC / ArrowMaxC / HysteresisC
 
 GUNCELLEME
-  Program GitHub uzerindeki yeni surumleri kendisi denetler (acilistan 1 dk sonra, sonra 6 saatte bir).
+  Program GitHub uzerindeki yeni surumleri kendisi denetler (her acilista ve sonra 6 saatte bir).
   Yeni surum varsa indirir, SHA-256 degerini dogrular, dosyalari degistirir ve kendini yeniden baslatir.
   Ayarlariniz (HeatSync-ArrowFix.ini, config\) korunur. Kapatmak icin: Ayarlar > Genel ve guncelleme
   > "Yeni surum cikinca otomatik indir ve kur" isaretini kaldirin (veya .ini icinde AutoUpdate=0).

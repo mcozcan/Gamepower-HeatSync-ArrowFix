@@ -8,7 +8,8 @@
 //  * --debug     : also logs the app's console output, first-chance exceptions and every LCD packet
 //  * --lcd-test  : shows arrow values 0..7, 5 s each
 //  * --setup     : re-create the patched copy from the installed original
-//  * checks GitHub for a newer release (AutoUpdate=1 in the .ini: installs it and restarts by itself)
+//  * checks GitHub for a newer release on every start and every 6 h (AutoUpdate=1 in the .ini: installs it and restarts by itself,
+//    otherwise the settings window shows an "Güncelle" button)
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -392,7 +393,8 @@ namespace HeatSyncArrowFix
                         GetAutoUpdate = AutoUpdateEnabled,
                         SetAutoUpdate = on => { SaveIniValue("AutoUpdate", on ? "1" : "0"); Log("AutoUpdate -> " + on); },
                         InstallUpdate = r => InstallAndRestart(r, true),
-                        OpenLogs = OpenLogs
+                        OpenLogs = OpenLogs,
+                        GetPendingUpdate = () => pendingUpdate
                     });
                     settings.Show();
                 }
@@ -468,25 +470,30 @@ namespace HeatSyncArrowFix
         static bool AutoUpdateEnabled() { var v = ReadIniValue("AutoUpdate"); return v == null || v != "0"; }   // on by default
 
         static int installing;
+        static Updater.Release pendingUpdate;   // newer release found by the last check (shown as a button in the settings window)
 
-        // first check shortly after start, then every 6 hours
+        // checks on every start (5 s after launch), then every 6 hours; installs by itself when AutoUpdate is on
         static void AutoUpdateLoop()
         {
-            Thread.Sleep(TimeSpan.FromSeconds(60));
+            Thread.Sleep(TimeSpan.FromSeconds(5));
             while (true)
             {
-                if (AutoUpdateEnabled())
+                TimeSpan next = TimeSpan.FromHours(6);
+                try
                 {
-                    try
+                    var r = Updater.CheckNewer();
+                    bool firstSight = r != null && (pendingUpdate == null || pendingUpdate.Version != r.Version);
+                    pendingUpdate = r;
+                    if (r == null) Log("update check: up to date (" + Updater.Current + ")");
+                    else if (AutoUpdateEnabled() && Updater.CanInstall(r)) { Log("update check: " + r.Tag + " available -> installing automatically"); InstallAndRestart(r, false); }
+                    else
                     {
-                        var r = Updater.CheckNewer();
-                        if (r == null) Log("update check: up to date (" + Updater.Current + ")");
-                        else if (!Updater.CanInstall(r)) Log("update check: " + r.Tag + " available but has no installable package");
-                        else { Log("update check: " + r.Tag + " available -> installing automatically"); InstallAndRestart(r, false); }
+                        Log("update check: " + r.Tag + " available (not installed automatically)");
+                        if (firstSight) Balloon("Yeni sürüm " + r.Version.ToString(3) + " var. Ayarlar penceresinin üstündeki Güncelle düğmesine basın.");
                     }
-                    catch (Exception ex) { Log("update check failed: " + ex.Message); }
                 }
-                Thread.Sleep(TimeSpan.FromHours(6));
+                catch (Exception ex) { Log("update check failed: " + ex.Message); next = TimeSpan.FromMinutes(3); }   // e.g. no network yet at boot
+                Thread.Sleep(next);
             }
         }
 
