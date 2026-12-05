@@ -271,6 +271,47 @@ namespace HeatSyncArrowFix
         }
     }
 
+    /// footer link: gradient or plain text, optional GitHub mark, underline on hover
+    sealed class FooterLink : Surface
+    {
+        readonly bool gradient, mark; readonly float size; bool hover;
+        public FooterLink(string text, float size, bool gradient, bool mark, string url)
+        {
+            Text = text; this.size = size; this.gradient = gradient; this.mark = mark; Cursor = Cursors.Hand;
+            using (var f = Ui.F(size, true)) using (var bmp = new Bitmap(1, 1)) using (var g = Graphics.FromImage(bmp))
+            { var m = g.MeasureString(text, f); Size = new Size((int)Math.Ceiling(m.Width) + (mark ? 26 : 4), (int)Math.Ceiling(m.Height) + 2); }
+            Click += (s, e) => { try { Process.Start(url); } catch { } };
+        }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; Ui.Smooth(g);
+            int x = 0;
+            if (mark)
+            {
+                var c = new Rectangle(0, (Height - 20) / 2, 20, 20);
+                using (var b = new SolidBrush(hover ? Color.White : Color.FromArgb(215, 255, 255, 255))) g.FillEllipse(b, c);
+                using (var pen = new Pen(Ui.BgTop, 1.7f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    g.DrawLine(pen, c.X + 7, c.Y + 5, c.X + 7, c.Y + 15);
+                    g.DrawLine(pen, c.X + 7, c.Y + 11, c.X + 13, c.Y + 7);
+                }
+                using (var b = new SolidBrush(Ui.BgTop)) { g.FillEllipse(b, c.X + 5.2f, c.Y + 3.2f, 3.6f, 3.6f); g.FillEllipse(b, c.X + 5.2f, c.Y + 13.2f, 3.6f, 3.6f); g.FillEllipse(b, c.X + 11.2f, c.Y + 5.2f, 3.6f, 3.6f); }
+                x = 26;
+            }
+            var rc = new RectangleF(x, 0, Width - x, Height);
+            using (var f = Ui.F(size, true))
+            {
+                if (gradient)
+                    using (var b = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(1, Width), Height), hover ? Ui.Cyan : Ui.Blue, hover ? Color.White : Ui.Cyan, LinearGradientMode.Horizontal)) g.DrawString(Text, f, b, rc, Ui.Left);
+                else using (var b = new SolidBrush(hover ? Color.White : Ui.Text)) g.DrawString(Text, f, b, rc, Ui.Left);
+            }
+            if (hover)
+                using (var pen = new Pen(gradient ? Ui.Cyan : Color.White, 1.4f)) g.DrawLine(pen, x, Height - 2, Width - 3, Height - 2);
+        }
+    }
+
     /// dark drop-down list (replaces the system combo box, which cannot be themed)
     sealed class Dropdown : Surface
     {
@@ -498,17 +539,13 @@ namespace HeatSyncArrowFix
             p2.Controls.AddRange(new Control[] { btnLogs, btnGit, btnSite });
 
             // ---- footer
-            var made = new LinkLabel
-            {
-                Text = "mcozcan.com tarafından yapılmıştır", AutoSize = true, Location = new Point(22, 624), BackColor = Color.Transparent,
-                ForeColor = Ui.Dim, LinkColor = Ui.Blue, ActiveLinkColor = Ui.Cyan, LinkBehavior = LinkBehavior.HoverUnderline
-            };
-            made.LinkArea = new LinkArea(0, 11);
-            made.LinkClicked += (s, e) => Open(MadeByUrl);
+            var site = new FooterLink("mcozcan.com", 13f, true, false, MadeByUrl) { Location = new Point(22, 614) };
+            var madeBy = new Caption("tarafından yapılmıştır", Ui.F(9.5f), Ui.Dim, 130) { Location = new Point(site.Right + 4, 616), Height = site.Height - 2 };
+            var git = new FooterLink("GitHub", 11.5f, false, true, "https://github.com/" + Updater.Repo) { Location = new Point(site.Right + 4 + 136, 617) };
             var close = new PillButton("Kapat", true) { Location = new Point(430, 616), Size = new Size(110, 34) };
             close.Click += (s, e) => Close();
 
-            Controls.AddRange(new Control[] { cardCpu, cardGpu, tabs, card, made, close });
+            Controls.AddRange(new Control[] { cardCpu, cardGpu, tabs, card, site, madeBy, git, close });
 
             tabs.SelectedChanged += (s, e) => ShowPage(tabs.SelectedIndex);
             ShowPage(0);
