@@ -8,6 +8,7 @@
 //  * --debug     : also logs the app's console output, first-chance exceptions and every LCD packet
 //  * --lcd-test  : shows arrow values 0..7, 5 s each
 //  * --setup     : re-create the patched copy from the installed original
+//  * checks GitHub for a newer release (AutoUpdate=1 in the .ini: installs it and restarts by itself)
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -23,9 +24,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Open-source launcher: runs a locally patched copy of the GAMEPOWER HeatSync LCD software. https://github.com/mcozcan/Gamepower-HeatSync-ArrowFix")]
 [assembly: AssemblyCompany("Mehmet Can Özcan (open source, MIT)")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 Mehmet Can Özcan - MIT License")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
-[assembly: AssemblyInformationalVersion("1.1.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyInformationalVersion("1.2.0")]
 
 namespace HeatSyncArrowFix
 {
@@ -37,7 +38,7 @@ namespace HeatSyncArrowFix
         const string CoreFile = "usb_hid.dll";
         const string ShowEventName = "HeatSync-ArrowFix-show-settings";
         static EventWaitHandle showEvent;
-        static bool freshSetup;
+        static bool freshSetup, startedAuto, justUpdated;
         const string DefaultInstall = @"C:\Program Files (x86)\GAMEPOWER\GAMEPOWER\GAMEPOWER";
         static readonly string[] CopiedFiles = { "msvcr120d.dll", "msvcr110d.dll", "NAudio.dll", "Microsoft.Win32.TaskScheduler.dll" };
         static string dir, logPath;
@@ -71,7 +72,9 @@ namespace HeatSyncArrowFix
                 else if (args[i] == "--setup") setup = true;
                 else if (args[i] == "--exit-after" && i + 1 < args.Length) int.TryParse(args[++i], out exitAfter);
                 else if (args[i] == "--lcd-test") { HeatSyncFix.Lcd.StartTest(5); debug = true; }
+                else if (args[i] == "--updated") justUpdated = true;
             }
+            startedAuto = auto;
             Log("==== HeatSync-ArrowFix " + Assembly.GetExecutingAssembly().GetName().Version + " start. folder=" + dir + " args=" + string.Join(" ", args));
 
             bool created;
@@ -117,6 +120,8 @@ namespace HeatSyncArrowFix
                 else Console.SetOut(TextWriter.Null);
 
                 new Thread(WatchOtherInstances) { IsBackground = true, Name = "instance-watch" }.Start();
+                try { Updater.CleanupOld(dir, Log); } catch { }
+                new Thread(AutoUpdateLoop) { IsBackground = true, Name = "auto-update" }.Start();
                 // The tray icon is a window: it may only be created after the core has called
                 // Application.SetCompatibleTextRenderingDefault, i.e. once its message loop is running.
                 EventHandler onIdle = null;
@@ -334,8 +339,10 @@ namespace HeatSyncArrowFix
                 miLoad = new ToolStripMenuItem("Kullanım yüzdesine göre (CPU / GPU %)", null, (s, e) => SetArrowSource(true));
                 menu.Items.Add(head); menu.Items.Add(miTemp); menu.Items.Add(miLoad);
                 menu.Items.Add(new ToolStripSeparator());
-                menu.Items.Add("Kayıt klasörünü aç", null, (s, e) => { try { Process.Start("explorer.exe", "\"" + Path.Combine(dir, "logs") + "\""); } catch { } });
+                menu.Items.Add("Güncellemeleri denetle", null, (s, e) => CheckFromTray());
+                menu.Items.Add("Kayıt klasörünü aç", null, (s, e) => OpenLogs());
                 menu.Items.Add("GitHub sayfası", null, (s, e) => { try { Process.Start("https://github.com/mcozcan/Gamepower-HeatSync-ArrowFix"); } catch { } });
+                menu.Items.Add("mcozcan.com", null, (s, e) => { try { Process.Start("https://mcozcan.com"); } catch { } });
                 menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add("Çıkış", null, (s, e) => ExitProgram());
                 tray = new NotifyIcon
@@ -351,6 +358,8 @@ namespace HeatSyncArrowFix
                 uiContext = SynchronizationContext.Current;
                 if (showEvent != null)
                     new Thread(() => { while (true) { showEvent.WaitOne(); try { uiContext.Post(_ => ShowSettings(), null); } catch { } } }) { IsBackground = true, Name = "show-settings" }.Start();
+                if (justUpdated)
+                    tray.ShowBalloonTip(4000, "HeatSync-ArrowFix", "Sürüm " + Updater.Current.ToString(3) + " kuruldu ve çalışıyor.", ToolTipIcon.Info);
                 string shownMarker = Path.Combine(dir, "logs", "settings_shown.txt");
                 if (freshSetup || !File.Exists(shownMarker))
                 {
@@ -374,12 +383,16 @@ namespace HeatSyncArrowFix
                     settings = new SettingsForm(tray != null ? tray.Icon : null, new SettingsForm.Bridge
                     {
                         SetSource = SetArrowSource,
-                        SetMinLevel = lv => { HeatSyncFix.Lcd.SetMinLevel(lv); SaveIniValue("MinLevel", lv.ToString()); },
+                        SaveIni = SaveIniValue,
                         GetGpus = GetGpuList,
                         GetSelectedGpu = GetSelectedGpu,
                         ApplyGpu = ApplyGpuAndRestart,
                         GetAutostart = Autostart.IsEnabled,
-                        SetAutostart = Autostart.Set
+                        SetAutostart = Autostart.Set,
+                        GetAutoUpdate = AutoUpdateEnabled,
+                        SetAutoUpdate = on => { SaveIniValue("AutoUpdate", on ? "1" : "0"); Log("AutoUpdate -> " + on); },
+                        InstallUpdate = r => InstallAndRestart(r, true),
+                        OpenLogs = OpenLogs
                     });
                     settings.Show();
                 }
@@ -432,6 +445,96 @@ namespace HeatSyncArrowFix
                 Log("GPU change failed: " + ex);
                 MessageBox.Show("GPU değiştirilemedi: " + ex.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        static void OpenLogs() { try { Process.Start("explorer.exe", "\"" + Path.Combine(dir, "logs") + "\""); } catch { } }
+
+        // ---------------------------------------------------------------- updates
+        static string ReadIniValue(string key)
+        {
+            try
+            {
+                foreach (var raw in File.ReadAllLines(Path.Combine(dir, "HeatSync-ArrowFix.ini")))
+                {
+                    var l = raw.Trim();
+                    int eq = l.IndexOf('=');
+                    if (eq > 0 && !l.StartsWith(";") && l.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) return l.Substring(eq + 1).Trim();
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        static bool AutoUpdateEnabled() { var v = ReadIniValue("AutoUpdate"); return v == null || v != "0"; }   // on by default
+
+        static int installing;
+
+        // first check shortly after start, then every 6 hours
+        static void AutoUpdateLoop()
+        {
+            Thread.Sleep(TimeSpan.FromSeconds(60));
+            while (true)
+            {
+                if (AutoUpdateEnabled())
+                {
+                    try
+                    {
+                        var r = Updater.CheckNewer();
+                        if (r == null) Log("update check: up to date (" + Updater.Current + ")");
+                        else if (!Updater.CanInstall(r)) Log("update check: " + r.Tag + " available but has no installable package");
+                        else { Log("update check: " + r.Tag + " available -> installing automatically"); InstallAndRestart(r, false); }
+                    }
+                    catch (Exception ex) { Log("update check failed: " + ex.Message); }
+                }
+                Thread.Sleep(TimeSpan.FromHours(6));
+            }
+        }
+
+        static void CheckFromTray()
+        {
+            new Thread(() =>
+            {
+                try
+                {
+                    var r = Updater.CheckNewer();
+                    if (r == null) { Balloon("En güncel sürüm kurulu (" + Updater.Current.ToString(3) + ")."); return; }
+                    if (!Updater.CanInstall(r)) { Balloon("Yeni sürüm " + r.Version.ToString(3) + " var; GitHub sayfasından indirin."); return; }
+                    Balloon("Yeni sürüm " + r.Version.ToString(3) + " kuruluyor…");
+                    InstallAndRestart(r, false);
+                }
+                catch (Exception ex) { Balloon("Güncelleme denetlenemedi: " + ex.Message); }
+            }) { IsBackground = true, Name = "update-check" }.Start();
+        }
+
+        static void Balloon(string text)
+        {
+            try { uiContext.Post(_ => { try { tray.ShowBalloonTip(3500, "HeatSync-ArrowFix", text, ToolTipIcon.Info); } catch { } }, null); } catch { }
+        }
+
+        /// downloads + verifies + swaps the files, then starts the new version and exits this one
+        static void InstallAndRestart(Updater.Release r, bool fromSettings)
+        {
+            if (Interlocked.Exchange(ref installing, 1) == 1) return;
+            new Thread(() =>
+            {
+                try
+                {
+                    Updater.Install(r, dir, Log);
+                    string exe = Path.Combine(dir, "HeatSync-ArrowFix.exe");
+                    Process.Start(new ProcessStartInfo(exe, "--restart --updated" + (startedAuto ? " -auto" : "")) { WorkingDirectory = dir, UseShellExecute = true });
+                    Log("update: restarting into " + r.Tag);
+                    try { uiContext.Send(_ => { try { tray.Visible = false; tray.Dispose(); } catch { } }, null); } catch { }
+                    Environment.Exit(0);
+                }
+                catch (Exception ex)
+                {
+                    Log("update install failed: " + ex);
+                    Interlocked.Exchange(ref installing, 0);
+                    if (fromSettings)
+                        try { uiContext.Post(_ => { if (settings != null && !settings.IsDisposed) settings.ShowUpdateError(ex.Message); }, null); } catch { }
+                    else Balloon("Güncelleme kurulamadı: " + ex.Message);
+                }
+            }) { IsBackground = true, Name = "update-install" }.Start();
         }
 
         static void ExitProgram()

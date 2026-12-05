@@ -46,7 +46,16 @@ OKLAR: SICAKLIK MI, KULLANIM MI?
 AYAR
   HeatSync-ArrowFix.ini : ArrowMinC / ArrowMaxC / HysteresisC
 
+GUNCELLEME
+  Program GitHub uzerindeki yeni surumleri kendisi denetler (acilistan 1 dk sonra, sonra 6 saatte bir).
+  Yeni surum varsa indirir, SHA-256 degerini dogrular, dosyalari degistirir ve kendini yeniden baslatir.
+  Ayarlariniz (HeatSync-ArrowFix.ini, config\) korunur. Kapatmak icin: Ayarlar > Genel ve guncelleme
+  > "Yeni surum cikinca otomatik indir ve kur" isaretini kaldirin (veya .ini icinde AutoUpdate=0).
+  Elle denetlemek icin: tepsi simgesi > "Guncellemeleri denetle".
+
 KALDIRMA
   Klasoru silin. Kendiniz bir acilis gorevi olusturduysaniz onu da Gorev Zamanlayici'dan silin.
 
 Bu proje GAMEPOWER, TURZX veya REALiX (HWiNFO) ile baglantili degildir. Kullanim riski size aittir.
+
+mcozcan.com tarafindan yapilmistir - https://mcozcan.com

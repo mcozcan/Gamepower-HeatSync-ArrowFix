@@ -79,12 +79,23 @@ Orijinal yazılımın açılış görevi (`UsbMonitor`) duruyorsa onu **Devre d�
 - **LCD okları neye göre hareket etsin?**
   - **Sıcaklığa göre (CPU / GPU °C)**: varsayılan. 0–100 °C ölçeği; oklar yalnızca sıcaklık değişince hareket eder.
   - **Kullanım yüzdesine göre (CPU / GPU %)**: işlemci/ekran kartı yükü. Son ~3 saniyenin ortalaması kullanılır; oklar her saniye zıplamaz.
-- **En az 1 ok her zaman yansın**: varsayılan olarak açık.
+- **Ölçek**: sıcaklık aralığı (varsayılan 0–100 °C), titreme payı, kullanım modunda ortalama süresi ve titreme payı. **Varsayılanlara dön** ile sıfırlanır.
+- **En az yanan ok (0–7)**: varsayılan 1.
 - **Windows açılışında otomatik başlat**: işaretlerseniz `HeatSync-ArrowFix` adlı bir oturum açılışı görevi oluşturulur (oturum açıldıktan 15 sn sonra başlar); işareti kaldırınca silinir. Üreticinin `UsbMonitor` görevine dokunulmaz.
 - **Ekran kartı (GPU)**: İşlemcide dahili grafik varsa (ör. AMD Radeon) ve ayrıca harici kart takılıysa (ör. NVIDIA), LCD'nin sağ tarafında hangisinin gösterileceğini seçin. **Uygula** dediğinizde program birkaç saniyede kendini yeniden başlatır.
-- **Şu an LCD'ye giden**: CPU/GPU sıcaklığı, kullanımı ve yanan ok sayısı canlı görünür.
+- **Canlı gösterge** (pencerenin üstünde): LCD'ye giden CPU/GPU sıcaklığı, kullanımı ve yanan oklar.
+- **Güncelleme**: bkz. [Otomatik güncelleme](#otomatik-güncelleme).
 
 Seçimler anında uygulanır ve `HeatSync-ArrowFix.ini`'ye kaydedilir. Sol ok her zaman CPU, sağ ok GPU içindir. Programı kapatmak için simgeye sağ tıklayıp **Çıkış** deyin.
+
+## Otomatik güncelleme
+
+**1.2.0**'dan itibaren program bu deponun [Releases](../../releases/latest) sayfasını kendisi denetler: açılıştan 1 dakika sonra, sonra 6 saatte bir. Yeni sürüm varsa ZIP'i indirir, yanındaki `.sha256` dosyasıyla doğrular (tutmazsa hiçbir şey değiştirilmez), dosyaları değiştirir ve birkaç saniyede kendini yeniden başlatır. `HeatSync-ArrowFix.ini`, `config\` ve düzeltilmiş kopya korunur.
+
+- Kapatmak için: **Ayarlar → Genel ve güncelleme →** *Yeni sürüm çıkınca otomatik indir ve kur* işaretini kaldırın (ya da `.ini`'de `AutoUpdate=0`).
+- Elle denetlemek için: tepsi simgesine sağ tıklayıp **Güncellemeleri denetle**, ya da ayar penceresindeki düğme.
+- 1.1.x ve öncesinde güncelleyici yok; 1.2.0'ı bir kez elle kurmanız gerekir (yeni dosyaları eski klasörün üzerine çıkarmanız yeterli).
+
 ## Ayarlar
 
 `HeatSync-ArrowFix.ini`:
@@ -102,6 +113,8 @@ MinLevel=1
 ; Kullanım modunda ortalama süresi (sn) ve titreme payı (yüzde puan)
 LoadSmoothingSec=3
 LoadHysteresis=3
+; Yeni sürüm çıkınca otomatik indir ve kur (1 = açık, 0 = kapalı)
+AutoUpdate=1
 ```
 
 Okların daha belirgin hareket etmesi için ör. `ArrowMinC=30`, `ArrowMaxC=90` kullanabilirsiniz.
@@ -127,8 +140,8 @@ LCD'yi (COM portunu) iki program aynı anda kullanamaz. HeatSync-ArrowFix bunu a
 
 ```powershell
 # .NET SDK 6+ gerekir (net48 hedefleri referans paketleriyle derlenir)
-./build.ps1 -Version 1.0.1
-# çıktı: artifacts/HeatSync-ArrowFix-v1.0.1.zip
+./build.ps1 -Version 1.2.0
+# çıktı: artifacts/HeatSync-ArrowFix-v1.2.0.zip ve .zip.sha256 (otomatik güncelleme ikisini birlikte arar)
 ```
 
 | Klasör | İçerik |
@@ -142,6 +155,8 @@ LCD'yi (COM portunu) iki program aynı anda kullanamaz. HeatSync-ArrowFix bunu a
 Bu proje **GAMEPOWER**, **TURZX** veya **REALiX (HWiNFO)** ile bağlantılı değildir. Bu depo ve sürümler üreticilere ait hiçbir dosyayı içermez. Düzeltmeler, kullanıcının kendi bilgisayarında, kendi lisanslı kurulumunun bir kopyasına uygulanır. Yazılım "olduğu gibi" sunulur, kullanım riski size aittir. Firmware'e veya cihaz belleğine hiçbir şey yazılmaz.
 
 Bu deponun kodu [MIT](LICENSE) lisanslıdır. Üçüncü taraf bileşenler için [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) dosyasına bakın.
+
+<p align="center"><a href="https://mcozcan.com">mcozcan.com</a> tarafından yapılmıştır.</p>
 
 ---
 
